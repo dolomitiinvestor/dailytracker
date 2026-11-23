@@ -307,6 +307,9 @@ input.mini.cat-in{width:110px}
 .half{width:34px;height:34px;flex:none;border-radius:50%;border:1.5px solid var(--rule-2);
   background:linear-gradient(90deg,var(--hi) 50%,transparent 50%);transition:border-color .15s}
 .half:hover{border-color:var(--hi)}
+.preset{min-width:34px;height:34px;padding:0 8px;flex:none;border-radius:17px;border:1.5px solid var(--rule-2);
+  color:var(--ink-2);font-family:'DM Mono',monospace;font-size:13px;line-height:1;display:grid;place-items:center}
+.preset:hover{border-color:var(--hi);color:var(--ink)}
 .bad{--bad:#E0645C}
 
 /* ---------- settled ---------- */
@@ -478,7 +481,7 @@ let weightRange = 90;     // days shown on the Weight chart; 0 = all time
 function uid(){ return 'h' + Math.random().toString(36).slice(2,9); }
 
 function starter(){
-  const ALL = [0,1,2,3,4,5,6];
+  const ALL = [0,1,2,3,4,5,6], WEEKDAYS = [1,2,3,4,5], WALK_DAYS = [0,5,6];
   return {habits:[
     {id:uid(), name:'Socialized', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'Good attitude', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
@@ -487,7 +490,7 @@ function starter(){
     {id:uid(), name:'Extra career', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'Groomed', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'morning', archived:false},
     {id:uid(), name:'Cleaned appt', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
-    {id:uid(), name:'Speak up at work', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
+    {id:uid(), name:'Speak up at work', emoji:'', ink:INKS[0], days:WEEKDAYS, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'Journaled', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'evening', archived:false},
     {id:uid(), name:'Completed todo', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'Read', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'evening', archived:false},
@@ -496,8 +499,8 @@ function starter(){
     {id:uid(), name:'Meditate', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'morning', archived:false},
     {id:uid(), name:'Vitamins', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'morning', archived:false},
     {id:uid(), name:'Flossed', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'evening', archived:false},
-    {id:uid(), name:'Drinks', emoji:'', ink:INKS[0], days:ALL, type:'number', unit:'drinks', goal:null, goalDir:'max', slot:'evening', archived:false},
-    {id:uid(), name:'Coffees', emoji:'', ink:INKS[0], days:ALL, type:'number', unit:'coffees', goal:null, goalDir:'max', slot:'day', archived:false},
+    {id:uid(), name:'Drinks', emoji:'', ink:INKS[0], days:ALL, type:'number', unit:'drinks', goal:null, goalDir:'max', slot:'evening', archived:false, preset:'zero'},
+    {id:uid(), name:'Coffees', emoji:'', ink:INKS[0], days:ALL, type:'number', unit:'coffees', goal:null, goalDir:'max', slot:'day', archived:false, preset:'prev'},
     {id:uid(), name:'No brainrot', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'Cardio', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'Lift', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
@@ -505,12 +508,13 @@ function starter(){
     {id:uid(), name:'Leg rehab', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'Abs', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'Stretch', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
-    {id:uid(), name:'Sleep', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'evening', archived:false},
+    {id:uid(), name:'Sleep', emoji:'', ink:INKS[0], days:ALL, type:'number', unit:'hours', goal:null, goalDir:'min', slot:'evening', archived:false, preset:'prev'},
+    {id:uid(), name:'Walk', emoji:'', ink:INKS[0], days:WALK_DAYS, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'No junk food', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'day', archived:false},
     {id:uid(), name:'Bed hungry', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'evening', archived:false},
     {id:uid(), name:'Went to bed at 1130', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'evening', archived:false},
     {id:uid(), name:'Weight', emoji:'', ink:INKS[0], days:ALL, type:'number', unit:'lbs', goal:null, goalDir:'min', slot:'morning', archived:false}
-  ], log:{}, notes:{}, settings:{provider:'none', clientId:'', token:'', gistId:'', linked:false, auto:true, lastSync:0, lastPull:0},
+  ], log:{}, notes:{}, settings:{defaultsV2:true, provider:'none', clientId:'', token:'', gistId:'', linked:false, auto:true, lastSync:0, lastPull:0},
   goodreads:{url:'', items:[], lastFetch:0}, haircut:{last:'', updated:0}, updated:Date.now()};
 }
 
@@ -544,8 +548,31 @@ function normalize(s){
     if(!SLOT_IDS.includes(h.slot)) h.slot = 'day';
     if(typeof h.cat !== 'string') h.cat = '';
     if(!Array.isArray(h.days) || !h.days.length) h.days = [0,1,2,3,4,5,6];
+    if(h.preset !== 'zero' && h.preset !== 'prev') delete h.preset;
   });
+  if(!st.defaultsV2){ applyDefaultsV2(s); st.defaultsV2 = true; }
   return s;
+}
+
+/* One-time update of an existing card to the newer defaults. Runs once per
+   device (flag in settings), so later edits in the Habits tab stick. */
+function applyDefaultsV2(s){
+  const find = n => s.habits.find(h=>normName(h.name)===n);
+  const speak = find('speak up at work');
+  if(speak) speak.days = [1,2,3,4,5];
+  const drinks = find('drinks');
+  if(drinks && drinks.type === 'number') drinks.preset = 'zero';
+  const coffee = find('coffees');
+  if(coffee && coffee.type === 'number') coffee.preset = 'prev';
+  const sleep = find('sleep');
+  if(sleep){
+    if(sleep.type !== 'number'){ sleep.type = 'number'; sleep.unit = 'hours'; sleep.goal = null; sleep.goalDir = 'min'; }
+    sleep.preset = 'prev';
+  }
+  const walk = find('walk');
+  if(walk) walk.days = [0,5,6];
+  else s.habits.push({id:uid(), name:'Walk', emoji:'', ink:INKS[0], days:[0,5,6], type:'check', unit:'', goal:null,
+                      goalDir:'min', slot:'day', cat:'', archived:false});
 }
 
 /* ---------------- dates ---------------- */
@@ -1039,10 +1066,18 @@ function logged(h,k){ return value(h,k) !== null; }
 function done(h,k){
   const v = value(h,k);
   if(v === null || v === false || v === 'half') return false;
-  if(h.type !== 'number') return true;
+  if(h.type !== 'number' || v === true) return true;
   if(typeof v !== 'number' || isNaN(v)) return false;
   if(h.goal === null || h.goal === '') return true;
   return h.goalDir === 'max' ? v <= h.goal : v >= h.goal;
+}
+/* One-tap value for a number habit: 0 for 'zero', most recent earlier value for 'prev'. */
+function presetValue(h,k){
+  if(h.preset === 'zero') return 0;
+  if(h.preset !== 'prev') return null;
+  const prior = Object.keys(state.log).filter(x=>x<k).sort().reverse();
+  for(const x of prior){ const v = state.log[x][h.id]; if(typeof v === 'number' && !isNaN(v)) return v; }
+  return null;
 }
 const halfCredit = (h,k) => value(h,k) === 'half';
 function setValue(h,k,v){
@@ -1198,16 +1233,19 @@ function goalText(h){
 
 function todayRow(h,k){
   const s = streak(h), v = value(h,k);
+  const pv = h.type === 'number' ? presetValue(h,k) : null;
   const meta = h.type === 'number' ? goalText(h)
              : (s > 0 ? '<b>' + s + ' day run</b>' : 'Open');
 
   const control = h.type === 'number'
     ? '<div class="numwrap"><input class="field" type="number" inputmode="decimal" step="any" '
-      + 'value="' + (typeof v === 'number' ? v : '') + '" placeholder="\u2014" data-act="num" data-id="' + h.id + '" data-k="' + k + '" '
+      + 'value="' + (typeof v === 'number' ? v : '') + '" placeholder="' + (pv === null ? '\u2014' : fmt(pv)) + '" data-act="num" data-id="' + h.id + '" data-k="' + k + '" '
       + 'aria-label="' + esc(h.name) + '"><span class="unit">' + esc(h.unit || 'today') + '</span></div>'
     : '<button class="slot" data-act="punch" data-id="' + h.id + '" data-k="' + k + '" '
       + 'aria-label="Mark ' + esc(h.name) + ' done">✓</button>';
-  const halfBtn = h.type === 'number' ? '' : '<button class="half" data-act="half" data-id="' + h.id + '" data-k="' + k + '" '
+  const presetBtn = pv === null ? '' : '<button class="preset" data-act="preset" data-id="' + h.id + '" data-k="' + k + '" data-v="' + pv + '" '
+    + 'aria-label="Log ' + fmt(pv) + ' ' + esc(h.unit || '') + ' for ' + esc(h.name) + '">' + fmt(pv) + '</button>';
+  const halfBtn = h.type === 'number' ? presetBtn : '<button class="half" data-act="half" data-id="' + h.id + '" data-k="' + k + '" '
     + 'aria-label="Mark ' + esc(h.name) + ' half credit"></button>';
 
   return '<div class="row" style="--hi:' + h.ink + '">'
@@ -1914,6 +1952,10 @@ view.addEventListener('click', e=>{
   }
   if(act==='fail'){
     markFail(h, b.dataset.k);
+    render(); return;
+  }
+  if(act==='preset'){
+    setValue(h, b.dataset.k, Number(b.dataset.v));
     render(); return;
   }
   if(act==='half'){
