@@ -469,7 +469,6 @@ let editing = null;      // {mode:'num'|'note', id, k}
 let historyOpen = null;  // date key expanded in the history tab
 let focusNext = null;
 let saveTimer = null;
-let grOpen = null;        // Goodreads panel expanded; null = auto (open until a link is saved)
 let booksChartOpen = false; // monthly books/pages chart expanded
 const daysOpen = new Set(); // habit ids with the day-of-week picker popped out
 let haircutConfirm = false; // "Got a haircut" tapped once, waiting for Yes/Cancel
@@ -511,7 +510,7 @@ function starter(){
     {id:uid(), name:'Went to bed at 1130', emoji:'', ink:INKS[0], days:ALL, type:'check', unit:'', goal:null, goalDir:'min', slot:'evening', archived:false},
     {id:uid(), name:'Weight', emoji:'', ink:INKS[0], days:ALL, type:'number', unit:'lbs', goal:null, goalDir:'min', slot:'morning', archived:false}
   ], log:{}, notes:{}, settings:{provider:'none', clientId:'', token:'', gistId:'', linked:false, auto:true, lastSync:0, lastPull:0},
-  goodreads:{url:'', items:[], lastFetch:0}, haircut:{last:'', updated:0}, updated:Date.now()};
+  books:{items:[], updated:0}, haircut:{last:'', updated:0}, updated:Date.now()};
 }
 
 function normalize(s){
@@ -527,10 +526,16 @@ function normalize(s){
   if(!st.lastSync) st.lastSync = 0;
   if(!st.lastPull) st.lastPull = 0;
   if(!st.provider) st.provider = st.clientId ? 'drive' : 'none';
-  if(!s.goodreads || typeof s.goodreads !== 'object') s.goodreads = {};
-  if(typeof s.goodreads.url !== 'string') s.goodreads.url = '';
-  if(!Array.isArray(s.goodreads.items)) s.goodreads.items = [];
-  if(!s.goodreads.lastFetch) s.goodreads.lastFetch = 0;
+  /* Books are written by the Life OS (reading/library.csv) into the synced
+     copy; the app only reads them. Older copies kept them under "goodreads"
+     from the retired RSS feed — carried over until the Life OS sends its own. */
+  if(!s.books || typeof s.books !== 'object') s.books = {};
+  if(!Array.isArray(s.books.items)) s.books.items = [];
+  if(!s.books.updated) s.books.updated = 0;
+  if(s.goodreads && typeof s.goodreads === 'object'){
+    if(!s.books.items.length && Array.isArray(s.goodreads.items)) s.books.items = s.goodreads.items;
+    delete s.goodreads;
+  }
   if(!s.haircut || typeof s.haircut !== 'object') s.haircut = {};
   if(typeof s.haircut.last !== 'string') s.haircut.last = '';
   if(!s.haircut.updated) s.haircut.updated = 0;
@@ -585,7 +590,7 @@ function merge(a,b){
   const newer = (b.updated||0) >= (a.updated||0) ? b : a;
   const older = newer === a ? b : a;
   const out = {habits:[], log:{}, notes:{}, settings: a.settings || b.settings || {},
-               goodreads: newer.goodreads || older.goodreads || null,
+               books: ((b.books&&b.books.updated)||0) >= ((a.books&&a.books.updated)||0) ? (b.books||a.books) : a.books,
                haircut: ((b.haircut&&b.haircut.updated)||0) >= ((a.haircut&&a.haircut.updated)||0) ? b.haircut : a.haircut,
                updated: Math.max(a.updated||0, b.updated||0)};
 
@@ -934,95 +939,12 @@ function disconnect(){
   toast('Disconnected. Your Drive copy was left alone.');
 }
 
-/* ---------------- goodreads ---------------- */
-/* Goodreads sends no CORS headers, so a browser can't read the feed directly —
-   it has to go through a public read-only mirror that adds them. Several
-   mirrors are tried in turn since any one of them can be flaky, rate-limited,
-   or down for stretches at a time. */
-const CORS_PROXIES = [
-  {u: url => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url)},
-  {u: url => 'https://api.codetabs.com/v1/proxy?quest=' + encodeURIComponent(url)},
-  {u: url => 'https://api.allorigins.win/get?url=' + encodeURIComponent(url), json: 'contents'},
-  {u: url => 'https://corsproxy.io/?url=' + encodeURIComponent(url)}
-];
-let grFetching = false, grError = '';
-
-async function fetchWithTimeout(u, ms){
-  const ctrl = new AbortController();
-  const timer = setTimeout(()=>ctrl.abort(), ms);
-  try{ return await fetch(u, {signal: ctrl.signal, cache: 'no-store'}); }
-  finally{ clearTimeout(timer); }
-}
-
-/* Returns parsed items. A relay that answers with an error page instead of
-   the feed counts as a failure, so the next relay still gets a turn. */
-async function fetchViaProxies(url){
-  // Unique param so neither the relays nor the browser hand back a stale copy.
-  const fresh = url + (url.includes('?') ? '&' : '?') + '_=' + Date.now();
-  let lastErr;
-  for(const p of CORS_PROXIES){
-    try{
-      const r = await fetchWithTimeout(p.u(fresh), 12000);
-      if(!r.ok) throw new Error('status ' + r.status);
-      let text = await r.text();
-      if(p.json) text = (JSON.parse(text) || {})[p.json] || '';
-      if(!text || text.length < 20) throw new Error('empty response');
-      return parseGoodreadsRss(text);
-    }catch(e){
-      lastErr = (e && e.name === 'AbortError') ? new Error('timed out') : e;
-    }
-  }
-  throw new Error('Could not load the feed through any relay — try again in a bit. (' + (lastErr && lastErr.message) + ')');
-}
-
-function parseGoodreadsRss(text){
-  const doc = new DOMParser().parseFromString(text, 'text/xml');
-  if(doc.querySelector('parsererror')) throw new Error('That link didn’t come back as a feed — check it’s the RSS URL from your Goodreads shelf.');
-  const tag = (el,name)=>{ const n = el.querySelector(name); return n ? n.textContent.trim() : ''; };
-  const items = Array.from(doc.querySelectorAll('item')).map(it=>{
-    const pages = parseInt(tag(it,'num_pages'),10);
-    const readRaw = tag(it,'user_read_at');
-    const read = readRaw ? new Date(readRaw) : null;
-    return {
-      id: tag(it,'book_id') || tag(it,'guid'),
-      title: tag(it,'title'),
-      author: tag(it,'author_name'),
-      pages: isNaN(pages) ? null : pages,
-      readAt: (read && !isNaN(read)) ? read.getTime() : null,
-      link: tag(it,'link')
-    };
-  }).filter(b=>b.title);
-  if(!items.length) throw new Error('No books came back — make sure the link is your “read” shelf RSS URL.');
-  return items;
-}
-
-async function fetchGoodreads(interactive){
-  if(grFetching) return;
-  const input = document.getElementById('grUrl');
-  const url = String((input ? input.value : state.goodreads.url) || '').trim();
-  if(!url){ toast('Paste your Goodreads RSS link first.'); return; }
-  state.goodreads.url = url;
-  grFetching = true; grError = '';
-  render();
-  try{
-    const items = await fetchViaProxies(url);
-    state.goodreads.items = items;
-    state.goodreads.lastFetch = Date.now();
-    grFetching = false; grError = '';
-    persist(); render();
-    if(interactive) toast('Pulled in ' + items.length + ' books.');
-  }catch(e){
-    grFetching = false;
-    grError = (e && e.message) || 'Refresh failed — check your connection and try again.';
-    persist(); render();
-  }
-}
-
+/* ---------------- books ---------------- */
 function isLeapYear(y){ return (y%4===0 && y%100!==0) || y%400===0; }
 
 function booksThisYear(){
   const y = today().getFullYear();
-  return (state.goodreads.items||[])
+  return (state.books.items||[])
     .filter(b=> b.readAt && new Date(b.readAt).getFullYear() === y)
     .sort((a,b)=> b.readAt - a.readAt);
 }
@@ -1529,12 +1451,10 @@ function renderEdit(){
 }
 
 /* ---------------- books tab ---------------- */
-function grIsOpen(){ return grOpen === null ? (!state.goodreads.url || !!grError) : grOpen; }
-
 function booksMonthlyChart(){
   const y = today().getFullYear();
   const counts = new Array(12).fill(0), pages = new Array(12).fill(0);
-  (state.goodreads.items||[]).forEach(b=>{
+  (state.books.items||[]).forEach(b=>{
     if(!b.readAt) return;
     const d = new Date(b.readAt);
     if(d.getFullYear() !== y) return;
@@ -1709,7 +1629,7 @@ function renderWeight(){
 }
 
 function renderBooks(){
-  const g = state.goodreads;
+  const g = state.books;
   const y = today().getFullYear();
   const list = booksThisYear();
   const withPages = list.filter(b=>typeof b.pages === 'number');
@@ -1723,41 +1643,9 @@ function renderBooks(){
   const projPages = totalPages ? Math.round(totalPages / dayOfYear * diy) : 0;
   const avgPagesPerDay = totalPages ? Math.round(totalPages/dayOfYear*10)/10 : null;
 
-  let statusCls = 'status', statusTxt;
-  if(grFetching){ statusTxt = 'Refreshing…'; }
-  else if(grError){ statusCls += ' warn'; statusTxt = grError; }
-  else if(g.lastFetch){ statusCls += ' live'; statusTxt = 'Last refreshed ' + new Date(g.lastFetch).toLocaleString(); }
-  else{ statusTxt = 'Not refreshed yet'; }
-
-  const grOpenNow = grIsOpen();
-  let grSummary;
-  if(grFetching) grSummary = 'Refreshing…';
-  else if(grError) grSummary = grError;
-  else if(g.lastFetch) grSummary = g.items.length + ' book' + (g.items.length===1?'':'s') + ' pulled · refreshed ' + new Date(g.lastFetch).toLocaleDateString();
-  else grSummary = 'Not connected yet';
-
-  let html = '<div class="panel">'
-    + '<button class="pnl-hd" data-act="grToggle" aria-expanded="' + grOpenNow + '">'
-    + '<span class="ttl">Goodreads</span>'
-    + '<span class="pnl-sum' + (grError && !grFetching ? ' warn' : '') + '">' + esc(grSummary) + '</span>'
-    + '<span class="chev">' + (grOpenNow ? '▾' : '▸') + '</span>'
-    + '</button>';
-
-  if(grOpenNow){
-    html += '<div class="pnl-body">'
-      + '<p>Paste the RSS link for your “read” shelf (Goodreads → My Books → RSS, with <code>shelf=read</code>), '
-      + 'then refresh. The link is kept only on this device, the same as a sync token.</p>'
-      + '<div class="er"><input type="text" id="grUrl" placeholder="https://www.goodreads.com/review/list_rss/..." '
-      + 'value="' + esc(g.url||'') + '" spellcheck="false" aria-label="Goodreads RSS URL">'
-      + '<button class="btn solid" data-act="grRefresh"' + (grFetching?' disabled':'') + '>'
-      + (grFetching ? 'Refreshing…' : 'Refresh') + '</button></div>'
-      + '<div class="' + statusCls + '"><span class="dot"></span>' + esc(statusTxt) + '</div>'
-      + '</div>';
-  }
-  html += '</div>';
-
+  let html = '';
   if(!g.items.length){
-    return html + '<div class="empty"><p>No books pulled in yet.<br>Paste your RSS link above and hit refresh.</p></div>';
+    return html + '<div class="empty"><p>No books yet.<br>Log one through the Life OS (“finished &lt;book&gt;”) and it shows up after the next sync.</p></div>';
   }
 
   html += '<div class="bookstats">'
@@ -1784,10 +1672,6 @@ function renderBooks(){
     + '<span>' + esc(b.author||'') + (b.readAt ? ' · ' + pretty(key(new Date(b.readAt))) : '') + '</span></div>'
     + '<div class="pg">' + (typeof b.pages==='number' ? fmt(b.pages) + ' pg' : '—') + '</div></div>').join('')
     : '<div class="empty"><p>Nothing marked read in ' + y + ' yet.</p></div>';
-
-  const rest = g.items.length - list.length;
-  if(rest > 0) html += '<p class="week-note">' + fmt(rest) + ' more book' + (rest===1?'':'s') + ' from other years in the last pull '
-    + '— Goodreads’ RSS only returns your most recent shelf activity.</p>';
 
   return html;
 }
@@ -2052,8 +1936,6 @@ view.addEventListener('click', e=>{
   if(act==='pushNow'){ pushOnly(true); return; }
   if(act==='pullNow'){ pullOnly(true); return; }
   if(act==='disconnect'){ disconnect(); return; }
-  if(act==='grRefresh'){ fetchGoodreads(true); return; }
-  if(act==='grToggle'){ grOpen = !grIsOpen(); render(); return; }
   if(act==='chartToggle'){ booksChartOpen = !booksChartOpen; render(); return; }
   if(act==='haircut'){ haircutConfirm = true; render(); return; }
   if(act==='haircutNo'){ haircutConfirm = false; render(); return; }
