@@ -841,11 +841,28 @@ function isAuthFailure(msg){
   return /rejected that token|missing the gist permission|sign-in|client ID|401|403/i.test(msg || '');
 }
 
+/* Background re-renders (sync finishing, pulls) rebuild #view's innerHTML, which
+   replaces the field you're typing in and drops the iPhone keyboard. While a text
+   field in #view has focus, only the masthead is refreshed; the full render runs
+   once the field loses focus. */
+let renderPending = false;
+function typingInView(){
+  const a = document.activeElement, v = document.getElementById('view');
+  if(!a || !v || !v.contains(a)) return false;
+  if(a.tagName === 'TEXTAREA') return true;
+  return a.tagName === 'INPUT' && !['checkbox','radio','file','button','submit','range','color'].includes(a.type);
+}
+function bgRender(){
+  if(typingInView()){ renderPending = true; renderMast(); return; }
+  renderPending = false;
+  render();
+}
+
 async function sync(interactive){
   const p = provider();
   if(syncing || p === 'none' || !hasCreds()) return;
   syncing = true;
-  if(tab === 'data') render();
+  if(tab === 'data') bgRender();
   try{
     const remote = p === 'gist' ? await ghPull() : await drivePull(interactive);
     if(remote && Array.isArray(remote.habits)) state = merge(state, remote);
@@ -855,15 +872,15 @@ async function sync(interactive){
     if(p === 'gist') await ghPush(outgoing); else await drivePush(outgoing, interactive);
     dirty = false; lastError = '';
     writeLocal();
-    syncing = false; render();
+    syncing = false; bgRender();
     if(interactive) toast('Synced.');
   }catch(e){
     syncing = false;
     lastError = e.message || 'Sync failed.';
     if(isAuthFailure(lastError)) state.settings.linked = false;
     writeLocal();
-    if(interactive){ toast(lastError); render(); }
-    else if(tab === 'data') render();
+    if(interactive){ toast(lastError); bgRender(); }
+    else if(tab === 'data') bgRender();
   }
 }
 
@@ -874,7 +891,7 @@ async function pullOnly(interactive){
   const p = provider();
   if(syncing || p === 'none' || !hasCreds()) return;
   syncing = true;
-  if(tab === 'data') render();
+  if(tab === 'data') bgRender();
   try{
     const remote = p === 'gist' ? await ghPull() : await drivePull(interactive);
     if(remote && Array.isArray(remote.habits)){ state = merge(state, remote); dirty = true; }
@@ -882,15 +899,15 @@ async function pullOnly(interactive){
     state.settings.lastPull = Date.now();
     lastError = '';
     writeLocal();
-    syncing = false; render();
+    syncing = false; bgRender();
     if(interactive) toast(remote ? 'Pulled the other device’s card in.' : 'Nothing out there to pull yet.');
   }catch(e){
     syncing = false;
     lastError = e.message || 'Pull failed.';
     if(isAuthFailure(lastError)) state.settings.linked = false;
     writeLocal();
-    if(interactive){ toast(lastError); render(); }
-    else if(tab === 'data') render();
+    if(interactive){ toast(lastError); bgRender(); }
+    else if(tab === 'data') bgRender();
   }
 }
 
@@ -900,7 +917,7 @@ async function pushOnly(interactive){
   const p = provider();
   if(syncing || p === 'none' || !hasCreds()) return;
   syncing = true;
-  if(tab === 'data') render();
+  if(tab === 'data') bgRender();
   try{
     state.settings.linked = true;
     state.settings.lastSync = Date.now();
@@ -908,15 +925,15 @@ async function pushOnly(interactive){
     if(p === 'gist') await ghPush(outgoing); else await drivePush(outgoing, interactive);
     dirty = false; lastError = '';
     writeLocal();
-    syncing = false; render();
+    syncing = false; bgRender();
     if(interactive) toast('Pushed this device’s card up.');
   }catch(e){
     syncing = false;
     lastError = e.message || 'Push failed.';
     if(isAuthFailure(lastError)) state.settings.linked = false;
     writeLocal();
-    if(interactive){ toast(lastError); render(); }
-    else if(tab === 'data') render();
+    if(interactive){ toast(lastError); bgRender(); }
+    else if(tab === 'data') bgRender();
   }
 }
 
@@ -1993,6 +2010,7 @@ view.addEventListener('change', e=>{
 
 view.addEventListener('focusout', e=>{
   if(e.target.dataset && e.target.dataset.act === 'num') render();
+  if(renderPending) setTimeout(()=>{ if(renderPending && !typingInView()){ renderPending = false; render(); } }, 600);
 }, true);
 
 view.addEventListener('keydown', e=>{
@@ -2004,7 +2022,7 @@ view.addEventListener('keydown', e=>{
   else if(e.target.classList.contains('name-in') || e.target.dataset.act === 'num' || e.target.dataset.act === 'cat'){ e.target.blur(); }
 });
 
-document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && !editing) render(); });
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden && !editing) bgRender(); });
 
 /* ---------------- boot ---------------- */
 (async function(){
